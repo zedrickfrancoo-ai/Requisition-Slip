@@ -1,5 +1,7 @@
-/* Lets the app install and open even with a weak connection. Live data comes from Firebase. */
-const C='stores-shell-v4',FILES=['./','index.html','manifest.webmanifest','logo.png','logo-color.png','icon-192.png','icon-512.png'];
+/* Service worker. Bump the version in C (stores-shell-vN) whenever you upload new files.
+   FILES lists everything cached for offline start-up: every file must exist on the server.
+   Lets the app install and open even with a weak connection. Live data comes from Firebase. */
+const C='stores-shell-v6',FILES=['./','index.html','styles.css','app.js','manifest.webmanifest','logo.png','logo-color.png','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL(r.url).origin!==location.origin)return;
