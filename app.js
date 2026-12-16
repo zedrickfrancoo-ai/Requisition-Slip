@@ -34,6 +34,35 @@
      mine(r)  is this request visible to me?  needs(r)  does it need my action?
      ic(n,s)  icon n at size s;  esc(s) HTML-escape;  money(v) 2-decimal peso amount
    ===================================================================== */
+/* ===== VERSION + RELEASE NOTES =====
+   To publish an update: add a new entry at the TOP of RELEASES (newest first),
+   raise the stores-shell-vN number in sw.js, then upload the files.
+   Users see a "new version" bar, and a "What's new" notification in the bell. */
+const RELEASES = [
+  {
+    v: "5.1",
+    d: "2026-12-05",
+    notes: [
+      "Sign in with Google (Microsoft sign-in is ready to switch on)",
+      "Storekeepers can add new items, and remove or replace item photos",
+      "Item name and unit can now be corrected in Stock",
+      "Add-to-cart animation is back and works on every screen size",
+    ],
+  },
+  {
+    v: "5.0",
+    d: "2026-12-04",
+    notes: [
+      "Wider layout on PC and a cleaner phone header with an account menu",
+      "Your cart and read notifications now sync between your phone and PC",
+      "Choose whether all selected approvers or any one approver must approve",
+      "Pick your notification sound in Settings",
+      "New RS receipt that matches the paper slip, plus a new Help Center and guided tour",
+    ],
+  },
+];
+const APP_VERSION = RELEASES[0].v;
+
 /* ===== SHARED DATABASE (Firebase Firestore) =====
    Paste your Firebase web-app settings below, exactly like in E-Gate Pass. */
 const FB = {
@@ -44,6 +73,9 @@ const FB = {
   messagingSenderId: "145450433572",
   appId: "1:145450433572:web:486f42ebc6bb864922ecb1",
 };
+/* Sign-in buttons on the login screen. Turn each on only after enabling that provider in
+   Firebase console > Authentication > Sign-in method (Microsoft also needs an Entra app registration). */
+const SSO = { google: true, microsoft: false };
 if (!FB.apiKey) {
   document.getElementById("app").innerHTML =
     '<div class="card" style="max-width:440px;margin:10vh auto"><h2>Setup needed</h2><p>Paste your Firebase settings into the FB line of index.html (see the guide).</p></div>';
@@ -176,7 +208,7 @@ function loginView() {
   <label>Company email<div class="inp">${ic("usr", 18)}<input id="em" type="email" autocomplete="username" placeholder="name@${esc(D ? D.cfg.domain : "company.com")}"></div></label>
   <label>Password<div class="inp">${ic("lck", 18)}<input id="pw" type="password" autocomplete="current-password" placeholder="Enter your password"><button type="button" class="eye" id="eyeb" title="Show or hide password" onclick="togglePw()">${ic("eye", 18)}</button></div></label>
   <div id="caps" class="capsw">${ic("alert", 15)} Caps Lock is on</div>
-  <button id="lgb" class="b lgbtn" onclick="doLogin()">Sign in</button>
+  <button id="lgb" class="b lgbtn" onclick="doLogin()">Sign in</button>${ssoHtml()}
   <div class="lgh">First time? Sign in with your company email and you will be asked to create a password.</div><div class="lgv">Version 4 &middot; Firebase</div></div></div>`;
   const tick = () => {
     const c = $("#lck2");
@@ -253,6 +285,54 @@ async function _doLogin() {
     return pwModal(em, "Choose a new password", "You signed in with a temporary password. " + pwMsg);
   finish(em);
 }
+/* ---------- Google / Microsoft sign-in (Firebase Authentication) ---------- */
+const GLOGO =
+  '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>',
+  MLOGO =
+    '<svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>';
+function ssoHtml() {
+  const b = [];
+  if (SSO.google)
+    b.push(`<button type="button" class="sso" onclick="ssoLogin('google')">${GLOGO}<span>Continue with Google</span></button>`);
+  if (SSO.microsoft)
+    b.push(`<button type="button" class="sso" onclick="ssoLogin('microsoft')">${MLOGO}<span>Continue with Microsoft</span></button>`);
+  return b.length ? `<div class="orl"><span>or</span></div><div class="ssob">${b.join("")}</div>` : "";
+}
+function ssoErr(e) {
+  const c = (e && e.code) || "";
+  if (c == "auth/popup-closed-by-user" || c == "auth/cancelled-popup-request") return "Sign-in was cancelled.";
+  if (c == "auth/popup-blocked") return "Your browser blocked the sign-in window. Allow pop-ups for this site and try again.";
+  if (c == "auth/unauthorized-domain")
+    return "This website address is not authorized yet. In Firebase: Authentication > Settings > Authorized domains.";
+  if (c == "auth/operation-not-allowed")
+    return "This sign-in method is not turned on yet in Firebase (Authentication > Sign-in method).";
+  if (c == "auth/network-request-failed") return "No connection. Check your internet and try again.";
+  return "Sign-in failed: " + ((e && e.message) || e);
+}
+async function ssoLogin(kind) {
+  if (!window.firebase || !firebase.auth) return toast("Sign-in service is not available. Check your connection and reload.");
+  const prov = kind == "google" ? new firebase.auth.GoogleAuthProvider() : new firebase.auth.OAuthProvider("microsoft.com");
+  prov.setCustomParameters({ prompt: "select_account" });
+  const btns = [...document.querySelectorAll(".sso")];
+  btns.forEach((b) => (b.disabled = true));
+  try {
+    const r = await firebase.auth().signInWithPopup(prov);
+    const em = (r.user.email || "").trim().toLowerCase();
+    await loadD();
+    const d = D.users.find((x) => x.email == em);
+    if (!em || (kind == "google" && !r.user.emailVerified) || !d || !d.active) {
+      await firebase.auth().signOut().catch(() => {});
+      return toast("This account (" + (em || "no email") + ") is not registered in the system. Ask your admin to add your email.");
+    }
+    finish(em);
+  } catch (e) {
+    toast(ssoErr(e));
+  } finally {
+    btns.forEach((b) => {
+      if (document.body.contains(b)) b.disabled = false;
+    });
+  }
+}
 function pwModal(em, t, n) {
   $("#modal").innerHTML =
     `<div class="ov"><div class="card"><h2>${t}</h2><p class="muted">${n}</p><label>New password<input id="p1" type="password" autocomplete="new-password"></label><label>Confirm password<input id="p2" type="password" autocomplete="new-password"></label>
@@ -294,6 +374,9 @@ function finish(em) {
   });
 }
 function logout() {
+  try {
+    if (window.firebase && firebase.auth) firebase.auth().signOut();
+  } catch (e) {}
   stopLive();
   U = null;
   document.documentElement.style.removeProperty("--fs");
@@ -825,44 +908,38 @@ function tfav(n) {
 }
 function fly(el) {
   const t = $("#cartb");
-  if (
-    !el ||
-    !t ||
-    matchMedia("(prefers-reduced-motion:reduce)").matches ||
-    document.body.classList.contains("rm")
-  )
-    return;
-  const a = el.getBoundingClientRect(),
-    b = t.getBoundingClientRect(),
-    f = el.cloneNode(true);
-  Object.assign(f.style, {
-    position: "fixed",
-    left: a.left + "px",
-    top: a.top + "px",
-    width: a.width + "px",
-    height: a.height + "px",
-    zIndex: 200,
-    pointerEvents: "none",
-    borderRadius: "14px",
-    boxShadow: "0 10px 24px rgba(0,0,0,.3)",
-    margin: "0",
-    aspectRatio: "auto",
-  });
-  document.body.appendChild(f);
-  const dx = b.left + b.width / 2 - (a.left + a.width / 2),
-    dy = b.top + b.height / 2 - (a.top + a.height / 2);
-  f.animate(
-    [
-      { transform: "translate(0,0) scale(1)", opacity: 1 },
-      { transform: `translate(${dx * 0.45}px,${dy * 0.2 - 70}px) scale(.55)`, opacity: 0.95, offset: 0.4 },
-      { transform: `translate(${dx}px,${dy}px) scale(.1)`, opacity: 0.35 },
-    ],
-    { duration: 750, easing: "cubic-bezier(.45,0,.75,.5)" },
-  ).onfinish = () => {
-    f.remove();
+  if (!t || document.body.classList.contains("rm")) return;
+  const bump = () => {
     t.classList.remove("bump");
     void t.offsetWidth;
     t.classList.add("bump");
+  };
+  if (matchMedia("(prefers-reduced-motion:reduce)").matches) return bump();
+  const img = el && el.querySelector("img"),
+    s = 64,
+    a = el
+      ? el.getBoundingClientRect()
+      : { left: innerWidth / 2 - s / 2, top: innerHeight / 2 - s / 2, width: s, height: s },
+    b = t.getBoundingClientRect(),
+    x0 = a.left + a.width / 2 - s / 2,
+    y0 = a.top + a.height / 2 - s / 2,
+    f = document.createElement("div");
+  f.className = "flyc";
+  f.innerHTML = img ? `<img src="${img.src}" alt="">` : ic("box", 30);
+  Object.assign(f.style, { left: x0 + "px", top: y0 + "px", width: s + "px", height: s + "px" });
+  document.body.appendChild(f);
+  const dx = b.left + b.width / 2 - (x0 + s / 2),
+    dy = b.top + b.height / 2 - (y0 + s / 2);
+  f.animate(
+    [
+      { transform: "translate(0,0) scale(1)", opacity: 1 },
+      { transform: `translate(${dx * 0.5}px,${dy * 0.2 - 90}px) scale(.8)`, opacity: 1, offset: 0.45 },
+      { transform: `translate(${dx}px,${dy}px) scale(.2)`, opacity: 0.4 },
+    ],
+    { duration: 780, easing: "cubic-bezier(.45,0,.75,.5)" },
+  ).onfinish = () => {
+    f.remove();
+    bump();
   };
 }
 let QS = null;
@@ -1954,12 +2031,12 @@ const HELP = {
         "Use Records",
         "The full transaction record. Filter by date, status or section, search, sort, then export or print.",
       ],
-      ["Manage stock", "Restock, edit prices, add item photos or import a list."],
+      ["Manage stock", "Add new items, restock, edit prices, add or remove item photos, or import a list."],
     ],
     tabs: [
       ["req", "pkgok", "Release", "Approved requests waiting to be released."],
       ["rec", "filetext", "Records", "Full transaction record, export and print."],
-      ["stock", "warehouse", "Stock", "Levels, restocking, prices and photos."],
+      ["stock", "warehouse", "Stock", "Add items, levels, restocking, prices and photos."],
     ],
     tips: ["Tap the bell for notifications. Choose your notification tone in Settings."],
     faq: [["Where do I see what a section has withdrawn?", "Open Records and filter by section."]],
@@ -1970,14 +2047,14 @@ const HELP = {
       ["Monitor requests", "Approve or reject any request and follow every status."],
       ["Check Records", "Filter, search, export or print the full transaction record."],
       ["Review the activity log", "See who did what and when."],
-      ["Keep stock accurate", "Restock, edit prices and photos, or import the list."],
+      ["Keep stock accurate", "Add new items, restock, edit prices and photos, or import the list."],
       ["Manage users", "Add people, tick one or more roles and reset passwords."],
     ],
     tabs: [
       ["req", "clip", "Requests", "Every request and its status."],
       ["rec", "filetext", "Records", "Full transaction record, export and print."],
       ["log", "pulse", "Activity log", "Who did what and when."],
-      ["stock", "warehouse", "Stock", "Levels, restocking, prices and photos."],
+      ["stock", "warehouse", "Stock", "Add items, levels, restocking, prices and photos."],
       ["users", "users", "Users", "People, roles and passwords."],
     ],
     tips: ["Tap the bell for notifications. Choose your notification tone in Settings."],
@@ -2133,7 +2210,7 @@ const TOUR = {
       "stock",
       "#tab-stock",
       "Stock",
-      "Check levels, restock, edit prices, add photos or import a list.",
+      "Add new items, check levels, restock, edit prices, add or remove photos, or import a list.",
       "warehouse",
     ],
     [
@@ -2156,7 +2233,7 @@ const TOUR = {
       "filetext",
     ],
     ["log", "#tab-log", "Activity log", "See who did what and when.", "pulse"],
-    ["stock", "#tab-stock", "Stock", "Restock, edit prices and photos, or import the list.", "warehouse"],
+    ["stock", "#tab-stock", "Stock", "Add new items, restock, edit prices and photos, or import the list.", "warehouse"],
     ["users", "#tab-users", "Users", "Add people, tick one or more roles and reset passwords.", "users"],
     [
       "req",
@@ -2265,13 +2342,13 @@ async function stockV() {
   await loadItems();
   const low = ITEMS.filter((i) => i.s <= LOW()).length;
   $("#main").innerHTML =
-    `<div class="card"><h2>${ic("box")} Stock and restocking (${ITEMS.length} items)</h2>${low ? `<div class="alr">${ic("alert", 16)} ${low} item(s) low or out of stock</div>` : ""}<div class="row"><input id="sq" placeholder="Search stock…" oninput="stockList()"><div class="seg">${[
+    `<div class="card"><h2>${ic("box")} Stock and restocking (${ITEMS.length} items)</h2>${low ? `<div class="alr">${ic("alert", 16)} ${low} item(s) low or out of stock</div>` : ""}<div class="row"><input id="sq" placeholder="Search stock…" oninput="stockList()"><button class="b g" onclick="addItemModal()">${ic("plus", 16)} Add item</button><div class="seg">${[
       ["all", "All"],
       ["low", "Low / out"],
     ]
       .map(([k, l]) => `<button class="${sfl == k ? "on" : ""}" onclick="sfl='${k}';stockV()">${l}</button>`)
       .join("")}</div></div>
-  <p class="muted">Tap Edit to restock, change the price or add an item photo. Or import a CSV (material_no, description, uom, stock, unit_price) to replace the whole list.</p><label class="b o" style="display:inline-flex;width:auto;margin:0;cursor:pointer">${ic("upload", 16)} Import CSV<input type="file" id="f" accept=".csv" hidden onchange="importCsv(this.files[0])"></label><div id="sl" style="margin-top:10px"></div></div>`;
+  <p class="muted">Tap Edit to restock, change the price, name or photo. Use Add item to create a new item. Or import a CSV (material_no, description, uom, stock, unit_price) to replace the whole list.</p><label class="b o" style="display:inline-flex;width:auto;margin:0;cursor:pointer">${ic("upload", 16)} Import CSV<input type="file" id="f" accept=".csv" hidden onchange="importCsv(this.files[0])"></label><div id="sl" style="margin-top:10px"></div></div>`;
   stockList();
 }
 function stockList() {
@@ -2292,9 +2369,10 @@ function editItem(ix) {
   if (!canExp()) return;
   const i = ITEMS[ix];
   PH.it = null;
+  PH.rm = 0;
   $("#modal").innerHTML =
-    `<div class="ov"><div class="card"><h2>${ic("edit")} Edit item</h2><b>${esc(i.d)}</b><div class="meta">${esc(i.m)} · UoM ${esc(i.u)}</div>
-  <div class="row" style="margin:10px 0"><span style="flex:0 0 auto">${thumb(i.m, 84)}</span><button class="b o" onclick="$('#ic1').click()">${ic("camera", 16)} Take</button><button class="b o" onclick="$('#ic2').click()">${ic("upload", 16)} Upload photo</button></div>
+    `<div class="ov"><div class="card"><h2>${ic("edit")} Edit item</h2><div class="meta">Material no. ${esc(i.m)}</div><div class="row"><label>Description<input id="ed" value="${esc(i.d)}"></label><label style="max-width:130px">Unit (UoM)<input id="eu" value="${esc(i.u)}"></label></div>
+  <div class="row" style="margin:10px 0"><span style="flex:0 0 auto">${thumb(i.m, 84)}</span><button class="b o" onclick="$('#ic1').click()">${ic("camera", 16)} Take</button><button class="b o" onclick="$('#ic2').click()">${ic("upload", 16)} Upload photo</button><button class="b o" onclick="rmPhoto()">${ic("trash", 16)} Remove photo</button></div>
   <input type="file" id="ic1" accept="image/*" capture="environment" hidden onchange="pick(this,'it',480)"><input type="file" id="ic2" accept="image/*" hidden onchange="pick(this,'it',480)"><img id="pv_it" class="pv" alt="">
   <div class="row"><label>Stock on hand<input id="es" type="number" min="0" value="${i.s}"></label><label>Add restock (+)<input id="ea" type="number" min="0" placeholder="0"></label><label>Unit price (₱)<input id="ep" type="number" min="0" step="0.01" value="${i.p}"></label></div>
   <label>Category (used to group the shop)<select id="ec"><option value="">Auto (${esc(autoCat(i.d))})</option>${CATS.map((c) => `<option ${i.c == c ? "selected" : ""}>${c}</option>`).join("")}</select></label><div class="row" style="margin-top:12px"><button class="b g" onclick="saveItem(${ix})">Save changes</button><button class="b o" onclick="cm()">Cancel</button></div></div></div>`;
@@ -2307,6 +2385,8 @@ async function saveItem(ix) {
     p = Math.max(0, +$("#ep").value || 0),
     k = IDX[i.m],
     cv = $("#ec").value,
+    nd = ($("#ed").value || "").trim() || i.d,
+    nu = ($("#eu").value || "").trim() || i.u,
     o = { s: i.s, p: i.p };
   try {
     await DB.runTransaction(async (t) => {
@@ -2314,6 +2394,8 @@ async function saveItem(ix) {
         a = JSON.parse(d.data().j),
         row = a.find((x) => x[0] == i.m);
       if (!row) throw Error("Item not found");
+      row[1] = nd;
+      row[2] = nu;
       row[3] = s;
       row[4] = p;
       if (cv) row[5] = cv;
@@ -2323,6 +2405,9 @@ async function saveItem(ix) {
     if (PH.it) {
       await IM.doc(ik(i.m)).set({ i: PH.it });
       IMG[i.m] = PH.it;
+    } else if (PH.rm) {
+      await IM.doc(ik(i.m)).delete();
+      IMG[i.m] = null;
     }
     const bs = Math.max(0, Math.round(+$("#es").value || 0)),
       ad = s - bs,
@@ -2343,6 +2428,8 @@ async function saveItem(ix) {
     await mvLog(i.m, en.reverse());
     i.s = s;
     i.p = p;
+    i.d = nd;
+    i.u = nu;
     i.c = cv;
     i.k = cv || autoCat(i.d);
     await mut(() =>
@@ -2353,6 +2440,79 @@ async function saveItem(ix) {
     stockV();
   } catch (e) {
     toast(e.message);
+  }
+}
+function rmPhoto() {
+  PH.it = null;
+  PH.rm = 1;
+  const p = $("#pv_it");
+  if (p) {
+    p.style.display = "none";
+    p.removeAttribute("src");
+  }
+  const t = document.querySelector("#modal .th");
+  if (t) t.innerHTML = ic("box", 42);
+  toast("Photo will be removed when you save.");
+}
+function addItemModal() {
+  if (!canExp()) return;
+  PH.it = null;
+  PH.rm = 0;
+  $("#modal").innerHTML =
+    `<div class="ov"><div class="card"><h2>${ic("plus")} Add item</h2><p class="meta" style="margin-top:0">Create a new item in the stock list. It appears in the shop right away.</p>
+  <div class="row"><label>Material number<input id="an_m" placeholder="e.g. 149802197" autocomplete="off"></label><label style="max-width:130px">Unit (UoM)<input id="an_u" value="pc"></label></div>
+  <label>Description<input id="an_d" placeholder="Item name"></label>
+  <div class="row"><label>Stock on hand<input id="an_s" type="number" min="0" value="0"></label><label>Unit price (₱)<input id="an_p" type="number" min="0" step="0.01" value="0"></label></div>
+  <label>Category (used to group the shop)<select id="an_c"><option value="">Auto</option>${CATS.map((c) => `<option>${c}</option>`).join("")}</select></label>
+  <div class="row" style="margin:10px 0"><button class="b o" onclick="$('#ic1').click()">${ic("camera", 16)} Take photo</button><button class="b o" onclick="$('#ic2').click()">${ic("upload", 16)} Upload photo</button></div>
+  <input type="file" id="ic1" accept="image/*" capture="environment" hidden onchange="pick(this,'it',480)"><input type="file" id="ic2" accept="image/*" hidden onchange="pick(this,'it',480)"><img id="pv_it" class="pv" alt="">
+  <div class="row" style="margin-top:12px"><button class="b g" onclick="saveNewItem()">Add item</button><button class="b o" onclick="cm()">Cancel</button></div></div></div>`;
+}
+async function saveNewItem() {
+  if (!canExp()) return;
+  const m = $("#an_m").value.trim(),
+    d = $("#an_d").value.trim(),
+    u = $("#an_u").value.trim() || "pc",
+    s = Math.max(0, Math.round(+$("#an_s").value || 0)),
+    p = Math.max(0, +$("#an_p").value || 0),
+    cv = $("#an_c").value;
+  if (!m || !d) return toast("Enter the material number and the description.");
+  if (/[\/\s]/.test(m)) return toast("The material number cannot contain spaces or slashes.");
+  try {
+    await loadItems(true);
+    if (IDX[m] !== undefined) return toast("That material number already exists.");
+    const last = Object.values(IDX).reduce((a, b) => Math.max(a, b), 0),
+      row = [m, d, u, s, p];
+    if (cv) row.push(cv);
+    let kk = last;
+    await DB.runTransaction(async (t) => {
+      const ref = IC.doc("c" + last),
+        sn = await t.get(ref),
+        a = sn.exists ? JSON.parse(sn.data().j) : [];
+      if (a.some((x) => x[0] == m)) throw Error("That material number already exists.");
+      if (a.length < 400) {
+        kk = last;
+        a.push(row);
+        t.set(ref, { j: JSON.stringify(a) });
+      } else {
+        kk = last + 1;
+        t.set(IC.doc("c" + kk), { j: JSON.stringify([row]) });
+      }
+    });
+    IDX[m] = kk;
+    ITEMS.push({ m, d, u, s, p, c: cv, k: cv || autoCat(d) });
+    if (PH.it) {
+      await IM.doc(ik(m)).set({ i: PH.it });
+      IMG[m] = PH.it;
+    }
+    if (s > 0)
+      await mvLog(m, [{ t: new Date().toISOString(), k: "Restock", q: s, b: s, by: U.name, n: "Item added to the list" }]);
+    await mut(() => lg("Added item " + m + " (" + d + "), stock " + s + ", price " + money(p)));
+    cm();
+    toast("Item added");
+    stockV();
+  } catch (e) {
+    toast(e.message || "Could not add the item.");
   }
 }
 function parseCsv(t) {
@@ -2731,6 +2891,7 @@ function startLive() {
     (e) => console.error("live", e),
   );
   startUD();
+  checkWhatsNew();
   setTimeout(permAsk, 2500);
 }
 function stopLive() {
@@ -2961,6 +3122,52 @@ function setNMode(m) {
   const p = $("#np");
   if (p) p.innerHTML = npHtml();
   if (view == "set") setV();
+}
+/* ---------- app updates: "new version" bar + "What's new" notification ---------- */
+let UPD_SHOWN = false;
+function showUpdate() {
+  if (UPD_SHOWN || $("#updbar")) return;
+  UPD_SHOWN = true;
+  const d = document.createElement("div");
+  d.id = "updbar";
+  d.className = "updbar";
+  d.setAttribute("role", "status");
+  d.innerHTML = `<span>${ic("bell", 20)}</span><div><b>A new version is available</b><small>Refresh to get the latest update.</small></div><button class="b" onclick="location.reload()">Refresh</button><button class="b o" onclick="this.parentNode.remove()">Later</button>`;
+  document.body.appendChild(d);
+}
+function watchUpdates(reg) {
+  if (!navigator.serviceWorker) return;
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (had) showUpdate();
+  });
+  if (!reg) return;
+  const chk = () => reg.update().catch(() => {});
+  setInterval(chk, 30 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) chk();
+  });
+}
+function checkWhatsNew() {
+  if (!U) return;
+  const k = "st_ver_" + U.email;
+  let old = null;
+  try {
+    old = localStorage.getItem(k);
+    localStorage.setItem(k, APP_VERSION);
+  } catch (e) {
+    return;
+  }
+  if (old == APP_VERSION) return;
+  const rel = RELEASES[0];
+  pushN({
+    k: "sys",
+    rid: null,
+    role: null,
+    title: "What's new in version " + rel.v,
+    body: rel.notes.join(" \u2022 "),
+    eid: "sys_" + rel.v,
+  });
 }
 function pushN(n) {
   if (!catOn(n.k)) return;
@@ -3392,7 +3599,7 @@ const SECV = {
       "info",
       "Version",
       "Nestl&eacute; Philippines Inc. &middot; Tanauan Factory",
-      '<span class="sv">4.0</span>',
+      '<span class="sv">' + APP_VERSION + "</span>",
     ),
 };
 function setV() {
@@ -3757,7 +3964,11 @@ async function saveDom() {
   usersV();
 }
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker
+    .register("sw.js")
+    .then(watchUpdates)
+    .catch(() => {});
 (async () => {
   const t0 = Date.now();
   try {

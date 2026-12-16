@@ -3534,3 +3534,14 @@ nav button .nb {
     top: 101px;
   }
 }
+
+/* ===== update bar ("A new version is available") ===== */
+.updbar{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;transform:translateX(-50%);z-index:3000;display:flex;align-items:center;gap:14px;max-width:min(600px,calc(100vw - 24px));padding:12px 14px 12px 16px;border-radius:16px;background:#0f4c6b;color:#fff;box-shadow:0 14px 34px rgba(0,0,0,.3);animation:rise .25s ease-out both}
+.updbar>span{display:flex;flex:none}.updbar>div{flex:1;min-width:0;line-height:1.3}.updbar b{display:block}.updbar small{display:block;color:#cfe6ee;font-size:12.5px}
+.updbar .b{background:#fff;color:#0f4c6b;white-space:nowrap}.updbar .b.o{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4)}
+@media(max-width:520px){.updbar{flex-wrap:wrap}.updbar>div{flex-basis:calc(100% - 40px)}}
+
+/* ===== Google / Microsoft sign-in buttons, flying cart chip ===== */
+.orl{display:flex;align-items:center;gap:12px;margin:16px 0 12px;color:var(--mut);font-size:12.5px}.orl::before,.orl::after{content:"";flex:1;height:1px;background:var(--line)}
+.ssob{display:grid;gap:10px}.sso{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:12px 14px;border:1px solid #cdd9e0;border-radius:12px;background:#fff;color:#1f2d3a;font:inherit;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s}.sso:hover{background:#f6fafc;border-color:#9fb6c4;box-shadow:0 4px 12px rgba(15,76,107,.1)}.sso:disabled{opacity:.6;cursor:wait}
+.flyc{position:fixed;z-index:5000;pointer-events:none;border-radius:16px;overflow:hidden;background:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;color:var(--navy);box-shadow:0 12px 28px rgba(0,0,0,.35)}.flyc img{width:100%;height:100%;object-fit:cover}
